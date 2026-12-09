@@ -1,0 +1,79 @@
+name: 🤖 AI Job Hunt Agent
+
+on:
+  schedule:
+    # Run every 6 hours (UTC)
+    - cron: '0 0,6,12,18 * * *'
+  workflow_dispatch:
+    inputs:
+      target_user_id:
+        description: 'Specific user ID to run for (leave empty for all users)'
+        required: false
+        type: string
+      dry_run:
+        description: 'Dry run (no DB writes or emails)'
+        required: false
+        type: boolean
+        default: false
+
+env:
+  NODE_VERSION: '22'
+
+jobs:
+  run-agent:
+    name: Run Job Hunt Pipeline
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+          cache-dependency-path: 'packages/agents/package-lock.json'
+
+      - name: Install agent dependencies
+        working-directory: packages/agents
+        run: npm ci
+
+      - name: Run Job Hunt Agent Pipeline
+        working-directory: packages/agents
+        env:
+          # Supabase
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          # AI
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          # Job APIs
+          ADZUNA_APP_ID: ${{ secrets.ADZUNA_APP_ID }}
+          ADZUNA_API_KEY: ${{ secrets.ADZUNA_API_KEY }}
+          JSEARCH_API_KEY: ${{ secrets.JSEARCH_API_KEY }}
+          # Notifications
+          GMAIL_USER: ${{ secrets.GMAIL_USER }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          TEST_TO_EMAIL: ${{ secrets.TEST_TO_EMAIL }}
+          # App
+          NEXT_PUBLIC_APP_URL: ${{ secrets.NEXT_PUBLIC_APP_URL }}
+          # Runtime config
+          AGENT_TRIGGER: 'cron'
+          TARGET_USER_ID: ${{ github.event.inputs.target_user_id }}
+          DRY_RUN: ${{ github.event.inputs.dry_run }}
+        run: npx tsx src/orchestrator.ts
+
+      - name: Notify on failure
+        if: failure()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            await github.rest.issues.create({
+              owner,
+              repo,
+              title: `🚨 Job Agent Pipeline Failed - ${new Date().toISOString().split('T')[0]}`,
+              body: `The automated job hunt pipeline failed. Check the [workflow run](${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}) for details.`,
+              labels: ['bug', 'automated'],
+            });
