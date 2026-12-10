@@ -190,3 +190,5 @@ This project implements multiple layers of security:
 MIT — free to use, fork, and showcase.
 
 Local QA note: branch-aware git flow test.
+
+Second QA line: pushes to the open PR branch.
