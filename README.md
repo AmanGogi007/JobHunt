@@ -188,3 +188,7 @@ This project implements multiple layers of security:
 ## 📄 License
 
 MIT — free to use, fork, and showcase.
+
+Local QA note: branch-aware git flow test.
+
+Second QA line: pushes to the open PR branch.
